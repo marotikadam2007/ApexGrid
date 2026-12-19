@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexGrid — Citizen Disaster Alert Registration</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .container {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 28px;
+      width: 100%;
+      max-width: 460px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(14, 165, 233, 0.15);
+      color: #38bdf8;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      letter-spacing: 0.5px;
+    }
+    h1 { font-size: 1.45rem; color: #f8fafc; margin-bottom: 6px; }
+    p.sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 22px; line-height: 1.45; }
+    label { display: block; font-size: 0.85rem; margin-bottom: 6px; color: #cbd5e1; font-weight: 500; }
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      margin-bottom: 16px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input:focus { border-color: #38bdf8; }
+    button {
+      width: 100%;
+      padding: 12px;
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #0369a1; }
+    #msg { margin-top: 14px; font-size: 0.9rem; font-weight: 600; text-align: center; min-height: 20px; }
+    .ok { color: #34d399; }
+    .err { color: #f87171; }
+    .divider { border: none; border-top: 1px solid #334155; margin: 22px 0 16px; }
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      margin-bottom: 10px;
+    }
+    .count {
+      background: #0f172a;
+      color: #38bdf8;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    #citizenList {
+      list-style: none;
+      max-height: 150px;
+      overflow-y: auto;
+      font-size: 0.84rem;
+    }
+    #citizenList li {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .email-tag { color: #94a3b8; font-size: 0.8rem; }
+    .nav {
+      display: block;
+      text-align: center;
+      margin-top: 18px;
+      color: #38bdf8;
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .nav:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">APEXGRID EARLY WARNING</span>
+    <h1>Citizen Alert Registration</h1>
+    <p class="sub">Register to receive automatic flood &amp; heavy rain warnings whenever river level, rainfall, or drainage impact crosses 50%.</p>
+
+    <form id="regForm">
+      <label for="full_name">Full Name</label>
+      <input type="text" id="full_name" placeholder="e.g., Rahul Sharma" required />
+
+      <label for="phone">Phone Number</label>
+      <input type="tel" id="phone" placeholder="e.g., 9876543210" required />
+
+      <label for="email">Email Address</label>
+      <input type="email" id="email" placeholder="e.g., rahul@gmail.com" required />
+
+      <button type="submit">Register for Early Warnings</button>
+    </form>
+
+    <div id="msg"></div>
+
+    <hr class="divider" />
+
+    <div class="list-header">
+      <span>Registered Citizens</span>
+      <span class="count" id="citizenCount">0</span>
+    </div>
+    <ul id="citizenList"></ul>
+
+    <a class="nav" href="index.html">Open Live Monitoring Dashboard →</a>
+  </div>
+
+  <script>
+    const API_BASE = 'http://192.168.137.47:3000';
+
+    async function loadCitizens() {
+      try {
+        const res = await fetch(`${API_BASE}/api/citizens`);
+        const citizens = await res.json();
+        document.getElementById('citizenCount').textContent = citizens.length;
+
+        const list = document.getElementById('citizenList');
+        list.innerHTML = '';
+        citizens.forEach(c => {
+          const li = document.createElement('li');
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = c.full_name;
+          const emailSpan = document.createElement('span');
+          emailSpan.className = 'email-tag';
+          emailSpan.textContent = c.email;
+          li.appendChild(nameSpan);
+          li.appendChild(emailSpan);
+          list.appendChild(li);
+        });
+      } catch (err) {
+        console.error('Could not load citizens:', err);
+      }
+    }
+
+    document.getElementById('regForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('msg');
+      msg.textContent = 'Registering...';
+      msg.className = '';
+
+      const payload = {
+        full_name: document.getElementById('full_name').value,
+        phone: document.getElementById('phone').value,
+        email: document.getElementById('email').value
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/api/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          msg.textContent = data.message;
+          msg.className = 'ok';
+          e.target.reset();
+          loadCitizens();
+        } else {
+          msg.textContent = data.error || 'Registration failed.';
+          msg.className = 'err';
+        }
+      } catch (err) {
+        msg.textContent = 'Cannot reach backend at 192.168.137.47:3000. Check Wi-Fi and node server.js.';
+        msg.className = 'err';
+      }
+    });
+
+    loadCitizens();
+  </script>
+</body>
+</html>

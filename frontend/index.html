@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexGrid — Smart Flood Monitoring & Early Warning System</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+
+    header {
+      background: #1e293b;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #334155;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; color: #f8fafc; }
+    header span { font-size: 0.85rem; color: #94a3b8; }
+
+    .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .status-badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: #064e3b;
+      color: #6ee7b7;
+    }
+    .status-badge.storm { background: #7f1d1d; color: #fca5a5; }
+    .status-badge.offline { background: #78350f; color: #fde68a; }
+
+    .reg-btn {
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      background: #0284c7;
+      color: #fff;
+      text-decoration: none;
+      transition: 0.2s;
+    }
+    .reg-btn:hover { background: #0369a1; }
+
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    #stormBtn { background: #dc2626; color: #fff; }
+    #stormBtn:hover { background: #b91c1c; }
+    #stormBtn.active { background: #16a34a; }
+    #stormBtn.active:hover { background: #15803d; }
+
+    main { max-width: 1350px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h3 { font-size: 0.85rem; color: #94a3b8; margin-bottom: 8px; }
+    .card .value { font-size: 1.6rem; font-weight: 700; color: #f8fafc; }
+    .card .sub { font-size: 0.8rem; color: #64748b; margin-top: 6px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .panel h2 { font-size: 1rem; margin-bottom: 12px; color: #f1f5f9; }
+    #map { height: 340px; border-radius: 8px; }
+
+    .risk { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+    .risk.Low { background: #064e3b; color: #6ee7b7; }
+    .risk.Moderate { background: #78350f; color: #fde68a; }
+    .risk.High { background: #7c2d12; color: #fdba74; }
+    .risk.Critical { background: #7f1d1d; color: #fca5a5; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; font-weight: 600; }
+
+    .alert-item {
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      border-left: 4px solid #f97316;
+      margin-bottom: 10px;
+    }
+    .alert-item.Critical { border-left-color: #ef4444; }
+    .alert-item strong { color: #f8fafc; font-size: 0.9rem; }
+    .alert-item p { font-size: 0.82rem; color: #cbd5e1; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>ApexGrid — Smart Flood Monitoring & Early Warning</h1>
+      <span>Live River, Rainfall & Drainage Telemetry (Kalyan Region)</span>
+    </div>
+    <div class="controls">
+      <div id="connBadge" class="status-badge">Connecting...</div>
+      <div id="modeBadge" class="status-badge">Mode: Normal</div>
+      <a href="register.html" class="reg-btn">+ Register Citizen</a>
+      <button id="stormBtn" onclick="toggleStorm()">Simulate Cloudburst</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="cards">
+      <div class="card">
+        <h3>Monitored Locations</h3>
+        <div class="value" id="totalLocations">4</div>
+        <div class="sub">Active sensor stations</div>
+      </div>
+      <div class="card">
+        <h3>Highest River Level</h3>
+        <div class="value" id="maxRiver">-- m</div>
+        <div class="sub" id="maxRiverLoc">--</div>
+      </div>
+      <div class="card">
+        <h3>Peak Rainfall</h3>
+        <div class="value" id="maxRain">-- mm/hr</div>
+        <div class="sub">Across all zones</div>
+      </div>
+      <div class="card">
+        <h3>Active High/Critical Alerts</h3>
+        <div class="value" id="alertCount">0</div>
+        <div class="sub">Real-time warnings</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <h2>Live Flood Risk Map</h2>
+        <div id="map"></div>
+      </div>
+      <div class="panel">
+        <h2>River Level vs Critical Threshold (m)</h2>
+        <canvas id="riverChart" height="240"></canvas>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Latest Sensor Readings</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Location</th>
+            <th>Rainfall (mm/hr)</th>
+            <th>River Level (m)</th>
+            <th>Drainage (%)</th>
+            <th>Trend</th>
+            <th>Current Risk</th>
+            <th>Predicted Risk</th>
+            <th>Time to Critical</th>
+          </tr>
+        </thead>
+        <tbody id="readingsTable"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Early Warning Alerts</h2>
+      <div id="alertsFeed">Waiting for backend data...</div>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = 'http://192.168.137.47:3000';
+    let stormActive = false;
+
+    const map = L.map('map').setView([19.238, 73.145], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    const markers = {};
+
+    const ctx = document.getElementById('riverChart').getContext('2d');
+    const riverChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'Current Level (m)', data: [], backgroundColor: '#38bdf8' },
+          { label: 'Critical Level (m)', data: [], backgroundColor: '#ef4444' }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { labels: { color: '#e2e8f0' } } },
+        scales: {
+          x: { ticks: { color: '#94a3b8' } },
+          y: { ticks: { color: '#94a3b8' }, beginAtZero: true }
+        }
+      }
+    });
+
+    function riskColor(risk) {
+      if (risk === 'Critical') return '#ef4444';
+      if (risk === 'High') return '#f97316';
+      if (risk === 'Moderate') return '#eab308';
+      return '#22c55e';
+    }
+
+    function updateDashboard(readings, alerts) {
+      if (!readings.length) return;
+
+      document.getElementById('totalLocations').textContent = readings.length;
+      const maxRiverObj = readings.reduce((a, b) => (Number(a.river_level_m) > Number(b.river_level_m) ? a : b));
+      const maxRain = Math.max(...readings.map(r => Number(r.rainfall_mm)));
+      document.getElementById('maxRiver').textContent = `${maxRiverObj.river_level_m} m`;
+      document.getElementById('maxRiverLoc').textContent = maxRiverObj.location_name;
+      document.getElementById('maxRain').textContent = `${maxRain} mm/hr`;
+      document.getElementById('alertCount').textContent = alerts.length;
+
+      readings.forEach(r => {
+        const color = riskColor(r.risk_level);
+        const popup = `<b>${r.location_name}</b><br>River: ${r.river_level_m}m / ${r.critical_water_level}m<br>Rain: ${r.rainfall_mm} mm/hr<br>Risk: ${r.risk_level}`;
+        if (markers[r.location_id]) {
+          markers[r.location_id].setStyle({ color, fillColor: color });
+          markers[r.location_id].setPopupContent(popup);
+        } else {
+          markers[r.location_id] = L.circleMarker([Number(r.lat), Number(r.lng)], {
+            radius: 10, color, fillColor: color, fillOpacity: 0.85
+          }).addTo(map).bindPopup(popup);
+        }
+      });
+
+      riverChart.data.labels = readings.map(r => r.location_name);
+      riverChart.data.datasets[0].data = readings.map(r => Number(r.river_level_m));
+      riverChart.data.datasets[1].data = readings.map(r => Number(r.critical_water_level));
+      riverChart.update();
+
+      document.getElementById('readingsTable').innerHTML = readings.map(r => `
+        <tr>
+          <td>${r.location_name}</td>
+          <td>${r.rainfall_mm}</td>
+          <td>${r.river_level_m} / ${r.critical_water_level}</td>
+          <td>${r.drainage_pct}%</td>
+          <td>${r.trend}</td>
+          <td><span class="risk ${r.risk_level}">${r.risk_level}</span></td>
+          <td><span class="risk ${r.predicted_risk}">${r.predicted_risk}</span></td>
+          <td>${r.time_to_critical_mins !== null ? `${r.time_to_critical_mins} mins` : '—'}</td>
+        </tr>
+      `).join('');
+
+      const feed = document.getElementById('alertsFeed');
+      if (!alerts.length) {
+        feed.innerHTML = 'No active warnings. Conditions are normal.';
+      } else {
+        feed.innerHTML = alerts.map(a => `
+          <div class="alert-item ${a.risk_level}">
+            <strong>${a.location_name} — ${a.alert_type} (${a.risk_level})</strong>
+            <p>${a.message}</p>
+            <p><em>Action: ${a.recommendation}</em></p>
+          </div>
+        `).join('');
+      }
+    }
+
+    async function fetchAndRender() {
+      const connBadge = document.getElementById('connBadge');
+      try {
+        const [rRes, aRes] = await Promise.all([
+          fetch(`${API_BASE}/api/readings`),
+          fetch(`${API_BASE}/api/alerts`)
+        ]);
+        const allReadings = await rRes.json();
+        const alerts = await aRes.json();
+
+        connBadge.textContent = 'Backend: Live';
+        connBadge.className = 'status-badge';
+
+        const latestMap = {};
+        allReadings.forEach(r => { if (!latestMap[r.location_id]) latestMap[r.location_id] = r; });
+        updateDashboard(Object.values(latestMap), alerts);
+      } catch (err) {
+        connBadge.textContent = 'Backend: Offline';
+        connBadge.className = 'status-badge offline';
+        console.error('Backend fetch error:', err);
+      }
+    }
+
+    async function toggleStorm() {
+      stormActive = !stormActive;
+      const btn = document.getElementById('stormBtn');
+      const badge = document.getElementById('modeBadge');
+      btn.textContent = stormActive ? 'Reset to Normal' : 'Simulate Cloudburst';
+      btn.classList.toggle('active', stormActive);
+      badge.textContent = stormActive ? 'Mode: Cloudburst Active' : 'Mode: Normal';
+      badge.classList.toggle('storm', stormActive);
+
+      try {
+        await fetch(`${API_BASE}/api/simulate-storm`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active: stormActive })
+        });
+      } catch (err) {
+        console.error('Storm toggle failed:', err);
+      }
+      setTimeout(fetchAndRender, 800);
+    }
+
+    fetchAndRender();
+    setInterval(fetchAndRender, 5000);
+  </script>
+</body>
+</html>
